@@ -172,3 +172,8 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# custom
+data-prc2025/
+.vscode/
+.python-version

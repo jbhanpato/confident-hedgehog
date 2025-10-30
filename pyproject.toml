@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "team-confident-hedgehod"
+version = "0.1.0"
+description = "PRC Data Challenge 2025 - Team Confident Hedgehog"
+authors = [
+    { name = "Jirat Bhanpato", email = "jbhanpato@gatech.edu" }
+]
+license = { file = "LICENSE" }
+readme = "README.md"
+homepage = "https://your_project_homepage.com"
+keywords = ["example", "project"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPL-3.0-or-later)",
+    "Operating System :: OS Independent",
+]
+
+[project.dependencies]
+ipykernel = ">=7.1.0"
+ipython = ">=8.37.0"
+numpy = ">=2.2.6"
+pandas = ">=2.3.3"
+pip = ">=21.2.4"
+pyarrow = ">=22.0.0"
+seaborn = ">=0.13.2"
+
+[tool.black]
+line-length = 88
+skip-string-normalization = true
+
+[tool.isort]
+profile = "black"
