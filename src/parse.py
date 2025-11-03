@@ -135,7 +135,7 @@ class DataParser:
             
         # Write CSV files with the provided suffix.
         self._na_count.write_csv(filepath / f"na_count{self.suffix}.csv")
-        self._na_count.write_csv(filepath / f"na_ratio{self.suffix}.csv")
+        self._na_ratio.write_csv(filepath / f"na_ratio{self.suffix}.csv")
         return
 
 

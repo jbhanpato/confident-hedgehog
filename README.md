@@ -23,8 +23,8 @@ team-confident-hedgehog
 ```
 
 ## Authors
-| ID |	Forename |	Surname |	Affiliation |
-| -- | --------- | -------- | ------------- |
-| 1 |	Jirat |	Bhanpato |	Georgia Institute of Technology |
-| 2 |	Nitya |	Maruthuvakudi Venkatram |	Georgia Institute of Technology |
-| 3 |	Ameya |	Behere |	Georgia Institute of Technology |
+| ID |	Forename |	Surname                 |	Affiliation                     |
+| -- |  -------- |  ----------------------- |   ------------------------------- |
+| 1  |	Jirat    |	Bhanpato                |	Georgia Institute of Technology |
+| 2  |	Nitya    |	Maruthuvakudi Venkatram |	Georgia Institute of Technology |
+| 3  |	Ameya    |	Behere                  |	Georgia Institute of Technology |
