@@ -16,6 +16,7 @@ classifiers = [
   "License :: OSI Approved :: GNU General Public License v3 or later (GPL-3.0-or-later)",
   "Operating System :: OS Independent",
 ]
+package-mode = false
 
 [tool.poetry.dependencies]
 python = ">=3.10,<3.13"
