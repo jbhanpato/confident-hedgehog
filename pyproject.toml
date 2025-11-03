@@ -19,7 +19,7 @@ classifiers = [
 package-mode = false
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.13"
+python = ">=3.11,<3.13"
 ipykernel = ">=7.1.0"
 ipython = ">=8.37.0"
 numpy = ">=2.2.6"
@@ -28,6 +28,8 @@ pip = ">=21.2.4"
 pyarrow = ">=22.0.0"
 seaborn = ">=0.13.2"
 polars = ">=1.35.1"
+fastmeteo = ">=1.1.0"
+openap = ">=2.4"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
@@ -40,4 +42,3 @@ skip-string-normalization = true
 
 [tool.isort]
 profile = "black"
-
