@@ -188,6 +188,24 @@ class FlightsData:
 
         return self.data.sql(ssql).collect()
 
+    def get_flt_ids(self, sql_path: str = r"sql/flt_ids.sql") -> pl.DataFrame:
+        """
+        Execute an SQL query to retrieve row counts for flights.
+
+        Parameters
+        ----------
+        sql_path : str, optional
+            Path to the SQL file containing the query. Defaults to "sql/flt_ids.sql".
+
+        Returns
+        -------
+        pl.DataFrame
+            A DataFrame containing the row counts for flights as per the executed SQL query.
+        """
+        ssql = self._get_sql(sql_path, "self")
+
+        return self.data.sql(ssql).collect()
+
     @staticmethod
     def _get_sql(file_path: str, table_name: str) -> str:
         """
@@ -206,11 +224,11 @@ class FlightsData:
             The SQL query with the table name substituted.
         """
         # Read the content of the SQL file
-        with open(file_path, 'r') as file:
+        with open(file_path, "r") as file:
             sql_content = file.read()
 
         # Replace the template table name with the actual table name
-        ssql = sql_content.replace('{TABLE}', table_name)
+        ssql = sql_content.replace("{TABLE}", table_name)
 
         return ssql
 
@@ -289,6 +307,12 @@ class FlightsData:
         self._na_count.write_csv(filepath / f"na_count{self.suffix}.csv")
         self._na_ratio.write_csv(filepath / f"na_ratio{self.suffix}.csv")
         return
+
+    def __len__(self):
+        return len(self.get_flt_nrows())
+
+    def __getitem__(self, flight_id: str) -> pl.DataFrame:
+        return self.data.filter(pl.col("flight_id") == flight_id).collect()
 
 
 if __name__ == "__main__":
