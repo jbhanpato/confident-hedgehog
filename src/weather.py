@@ -35,10 +35,6 @@ def get_parquet_list(path: str | Path) -> list:
     return list(path.glob("*.parquet"))
 
 
-def pull_flight_weather(grid, flight):
-    return grid.interpolate(flight)
-
-
 def save_parquet(df, filepath):
     df.to_parquet(filepath, index=None)
 
