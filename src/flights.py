@@ -188,6 +188,24 @@ class FlightsData:
 
         return self.data.sql(ssql).collect()
 
+    def get_flt_ids(self, sql_path: str = r"sql/flt_ids.sql") -> pl.DataFrame:
+        """
+        Execute an SQL query to retrieve row counts for flights.
+
+        Parameters
+        ----------
+        sql_path : str, optional
+            Path to the SQL file containing the query. Defaults to "sql/flt_ids.sql".
+
+        Returns
+        -------
+        pl.DataFrame
+            A DataFrame containing the row counts for flights as per the executed SQL query.
+        """
+        ssql = self._get_sql(sql_path, "self")
+
+        return self.data.sql(ssql).collect()
+
     @staticmethod
     def _get_sql(file_path: str, table_name: str) -> str:
         """
