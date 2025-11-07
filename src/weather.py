@@ -2,7 +2,7 @@ from fastmeteo.source import ArcoEra5
 import pandas as pd
 from pathlib import Path
 import os
-
+from tqdm import tqdm
 
 # %% configs
 LOCAL = True
@@ -10,7 +10,6 @@ DEBUG = True
 
 
 class WeatherData:
-    # TODO: Script to save weather data per flight to local
     def __init__(
         self,
         source: str = "ArcoEra5",
@@ -51,12 +50,16 @@ if __name__ == "__main__":
 
     existing_files = set(os.listdir(path_out))
     print(f"Number of existing files = {len(existing_files)}") if DEBUG else None
-    
-    files_to_interp = [f.stem for f in files if f.stem not in [x.split("_")[0] for x in existing_files]]
-    print(f"Number of files to pull weather data = {len(files_to_interp)}") if DEBUG else None
-    
-    for f in files:
-        print(f)
+
+    files_to_interp = [
+        f for f in files if f.stem not in [x.split("_")[0] for x in existing_files]
+    ]
+    print(
+        f"Number of files to pull weather data = {len(files_to_interp)}"
+    ) if DEBUG else None
+
+    for f in tqdm(files_to_interp):
+        #   print(f)
         name = f.stem
         df = pd.read_parquet(f)
         df = weather.pull_flight_weather(df)
