@@ -1,0 +1,129 @@
+import os
+from minio import Minio
+from minio.error import S3Error
+from dotenv import load_dotenv
+import re
+from pathlib import Path
+
+load_dotenv()
+
+
+class MinioClient:
+    def __init__(
+        self,
+        endpoint: str = os.getenv("MINIO_ENDPOINT"),
+        access_key: str = os.getenv("MINIO_ACCESS_KEY"),
+        secret_key: str = os.getenv("MINIO_SECRET_KEY"),
+        secure: bool = bool(os.getenv("MINIO_SECURE")),
+    ):
+        self.client = Minio(
+            endpoint, access_key=access_key, secret_key=secret_key, secure=secure
+        )
+
+    def list_files(self, bucket_name: str, prefix: str = ""):
+        """
+        List all files in a bucket. Optional: provide prefix to filter.
+        """
+        try:
+            objects = self.client.list_objects(
+                bucket_name, prefix=prefix, recursive=True
+            )
+            filenames = [obj.object_name for obj in objects]
+            return filenames
+        except S3Error as e:
+            print(f"Error listing objects: {e}")
+            return []
+
+    def extract_current_version(self, filenames):
+        """
+        Given a list of filenames like:
+        ['confident-hedgehog_v1.parquet', 'confident-hedgehog_v1.parquet_result.json']
+        Return the highest version number as an integer.
+        """
+        versions = []
+
+        for name in filenames:
+            match = re.search(r"_v(\d+)", name)
+            if match:
+                versions.append(int(match.group(1)))
+
+        if not versions:
+            return None  # or raise an error
+        return max(versions)
+
+    def upload_file(self, bucket_name: str, file_path: str, object_name: str):
+        """
+        Upload a file to the specified bucket with the given object name.
+
+        Parameters
+        ----------
+        bucket_name : str
+            The name of the bucket to upload the file to.
+        file_path : str
+            The local path of the file to upload.
+        object_name : str
+            The name to assign to the object in the bucket.
+        """
+        self.client.fput_object(bucket_name, object_name, file_path)
+
+
+class Submission:
+    def __init__(
+        self,
+        bucket_name: str,
+        client: MinioClient,
+        team_name: str = "confident-hedgehog",
+    ) -> None:
+        self.team_name = team_name
+        self.bucket_name = bucket_name
+        self.client = client
+
+    @property
+    def version(self):
+        files = self.client.list_files(self.bucket_name, prefix="")
+        version = self.client.extract_current_version(files)
+        if version is None:
+            return 0
+        else:
+            return version
+
+    def submit(self, filepath: str):
+        if self.version is not None:
+            submission_version = self.version + 1
+        else:
+            submission_version = 0
+
+        object_name = f"{self.team_name}_v{submission_version}.parquet"
+
+        try:
+            print(f"Uploading {object_name}")
+            self.client.upload_file(
+                bucket_name=self.bucket_name,
+                file_path=filepath,
+                object_name=object_name,
+            )
+            print("Success")
+        except Exception as e:
+            print(e)
+
+        return
+
+
+if __name__ == "__main__":
+    opensky = MinioClient()
+    bucket_name = "prc-2025-confident-hedgehog"
+
+    print(f"Bucket: {bucket_name}")
+
+    files = opensky.list_files(bucket_name=bucket_name, prefix="")
+    print(f"Files in bucket: {files}")
+
+    version = opensky.extract_current_version(filenames=files)
+    print(f"Current version = {version}")
+
+    submission = Submission(
+        bucket_name=bucket_name, team_name="confident-hedgehog", client=opensky
+    )
+
+    # Submit to bucket, incrementing version number.
+    #   submission.submit(filepath="data/fuel_rank_submission.parquet")

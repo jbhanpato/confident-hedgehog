@@ -30,6 +30,8 @@ seaborn = ">=0.13.2"
 polars = ">=1.35.1"
 fastmeteo = ">=1.1.0"
 openap = ">=2.4"
+traffic = ">=2.13"
+python-dotenv = ">=1.2.1"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
