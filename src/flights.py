@@ -206,11 +206,11 @@ class FlightsData:
             The SQL query with the table name substituted.
         """
         # Read the content of the SQL file
-        with open(file_path, 'r') as file:
+        with open(file_path, "r") as file:
             sql_content = file.read()
 
         # Replace the template table name with the actual table name
-        ssql = sql_content.replace('{TABLE}', table_name)
+        ssql = sql_content.replace("{TABLE}", table_name)
 
         return ssql
 
@@ -289,6 +289,12 @@ class FlightsData:
         self._na_count.write_csv(filepath / f"na_count{self.suffix}.csv")
         self._na_ratio.write_csv(filepath / f"na_ratio{self.suffix}.csv")
         return
+
+    def __len__(self):
+        return len(self.get_flt_nrows())
+
+    def __getitem__(self, flight_id: str) -> pl.DataFrame:
+        return self.data.filter(pl.col("flight_id") == flight_id).collect()
 
 
 if __name__ == "__main__":
