@@ -57,6 +57,8 @@ def rate_of_climb(df: pd.DataFrame) -> pd.Series:
             ts = df["timestamp"].astype("int64") / 1e9
             dalt = alt.diff()
             dt = pd.Series(ts).diff()
+            # guard against zero/negative time deltas
+            dt = dt.mask(dt <= 0)
             est = (dalt / dt) * 60.0
             vr = vr.fillna(est)
         return vr
@@ -65,6 +67,7 @@ def rate_of_climb(df: pd.DataFrame) -> pd.Series:
     ts = df["timestamp"].astype("int64") / 1e9
     dalt = alt.diff()
     dt = pd.Series(ts).diff()
+    dt = dt.mask(dt <= 0)
     vr = (dalt / dt) * 60.0
     if len(vr) > 1:
         vr.iloc[0] = vr.iloc[1]
@@ -132,8 +135,17 @@ def preprocess_trajectory(
     ]
     df = df[keep_cols].copy()
     df["timestamp"] = datetime_utc(df["timestamp"])
-    subset_cols = ["timestamp"] + (["source"] if "source" in df.columns else [])
-    df = df.sort_values("timestamp").drop_duplicates(subset=subset_cols, keep="first").reset_index(drop=True)
+    # sort by time and keep one row per timestamp across all sources (collapse duplicates)
+    df = df.sort_values(["timestamp", "source"]) if "source" in df.columns else df.sort_values("timestamp")
+    # collapse identical timestamps by aggregating median for numeric columns
+    if df["timestamp"].duplicated().any():
+        agg = {}
+        for col in ("longitude", "latitude", "altitude", "vertical_rate"):
+            if col in df.columns:
+                agg[col] = "median"
+        if "flight_id" in df.columns:
+            agg["flight_id"] = "first"
+        df = df.groupby("timestamp", as_index=False).agg(agg)
 
     # Smooth altitude and vertical rate
     df["altitude"] = df["altitude"].astype(float)
@@ -147,15 +159,22 @@ def identify_phases(
     traj: pd.DataFrame,
     config: PhaseConfig = PhaseConfig(),
     gap_seconds: int = 600,
+    min_duration_s: Optional[float] = None,
+    min_rows: Optional[int] = None,
 ):
     """
-    Identify three phases: CLIMB, LEVEL, DESCENT - Labels each time range separately (gaps > gap_seconds form new segments)
+    Identify three phases: CLIMB, LEVEL, DESCENT.
+
+    - Labels each continuous time range separately (gaps > gap_seconds form new segments).
+    - Optionally enforces minimum segment duration (seconds) and/or minimum consecutive
+      rows for a phase to be considered valid; short segments are merged into neighbors.
     """
     df = preprocess_trajectory(traj, config)
 
     ts = df["timestamp"]
     roc = df["roc_fpm"]
-    valid = ts.notna() & roc.notna()
+    # require finite ROC to avoid infinities from zero-delta timestamps
+    valid = ts.notna() & roc.notna() & np.isfinite(roc.values)
 
     labels = pd.Series(index=df.index, dtype=object)
     seg_rows = []
@@ -193,8 +212,84 @@ def identify_phases(
     segs = pd.DataFrame(
         seg_rows,
         columns=["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"],
-    )
-    return labels, segs.reset_index(drop=True), df
+    ).reset_index(drop=True)
+
+    # Enforce minimum segment duration/rows by merging short segments into neighbors
+    def _rebuild_segments_from_labels(lbls: pd.Series) -> pd.DataFrame:
+        rows = []
+        for s, e in continuous_time_ranges(ts, valid, 0, len(df) - 1, gap_seconds):
+            cur_p = None
+            cur_start = s
+            for i in range(s, e + 1):
+                p = lbls.iloc[i]
+                if cur_p is None:
+                    cur_p = p
+                    cur_start = i
+                    continue
+                if p != cur_p:
+                    t0 = df["timestamp"].iloc[cur_start]
+                    t1 = df["timestamp"].iloc[i - 1]
+                    rows.append([cur_p, cur_start, i - 1, t0, t1, (t1 - t0).total_seconds()])
+                    cur_p = p
+                    cur_start = i
+            if cur_p is not None:
+                t0 = df["timestamp"].iloc[cur_start]
+                t1 = df["timestamp"].iloc[e]
+                rows.append([cur_p, cur_start, e, t0, t1, (t1 - t0).total_seconds()])
+        return pd.DataFrame(rows, columns=["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"]).reset_index(drop=True)
+
+    if (min_duration_s is not None) or (min_rows is not None):
+        labels_filtered = labels.copy()
+        min_rows_eff = int(min_rows) if min_rows is not None else 1
+        min_dur_eff = float(min_duration_s) if min_duration_s is not None else -1.0
+
+        # Iteratively merge short segments until no more remain or max passes reached
+        max_passes = 10
+        for _pass in range(max_passes):
+            segs_cur = _rebuild_segments_from_labels(labels_filtered)
+            if len(segs_cur) == 0:
+                break
+            changed = False
+            for i in range(len(segs_cur)):
+                seg = segs_cur.iloc[i]
+                length_rows = int(seg["end_idx"]) - int(seg["start_idx"]) + 1
+                dur = float(seg["duration_s"]) if pd.notna(seg["duration_s"]) else 0.0
+                short = (length_rows < min_rows_eff) or (dur < min_dur_eff) or (dur <= 0.0)
+                if not short:
+                    continue
+                prev_phase = segs_cur.iloc[i - 1]["phase"] if i - 1 >= 0 else None
+                next_phase = segs_cur.iloc[i + 1]["phase"] if i + 1 < len(segs_cur) else None
+                prev_dur = float(segs_cur.iloc[i - 1]["duration_s"]) if i - 1 >= 0 else -1.0
+                next_dur = float(segs_cur.iloc[i + 1]["duration_s"]) if i + 1 < len(segs_cur) else -1.0
+                if prev_phase is not None and next_phase is not None and prev_phase == next_phase:
+                    tgt = prev_phase
+                else:
+                    if prev_phase is not None and (prev_dur >= next_dur or next_phase is None):
+                        tgt = prev_phase
+                    elif next_phase is not None:
+                        tgt = next_phase
+                    else:
+                        # No neighbor to merge with (single segment case); nothing to do
+                        tgt = seg["phase"]
+                start_i = int(seg["start_idx"])
+                end_i = int(seg["end_idx"]) + 1
+                if start_i < end_i:
+                    labels_filtered.iloc[start_i:end_i] = tgt
+                    changed = True
+            if not changed:
+                break
+
+        labels = labels_filtered
+        segs = _rebuild_segments_from_labels(labels)
+        # Final safety: drop any remaining too-short segments (e.g., isolated single-row chunks)
+        if len(segs) > 0:
+            lens = (segs["end_idx"].astype(int) - segs["start_idx"].astype(int) + 1)
+            dur_ok = segs["duration_s"].astype(float) >= max(min_dur_eff, 0.0)
+            rows_ok = lens >= min_rows_eff
+            keep = dur_ok & rows_ok
+            segs = segs.loc[keep].reset_index(drop=True)
+
+    return labels, segs, df
 
 
 PHASE_COLORS = {
@@ -298,9 +393,17 @@ def run_for_flight(
     plot_out_dir: Optional[str] = None,
     plot_show: bool = False,
     gap_seconds: int = 600,
+    min_duration_s: Optional[float] = None,
+    min_rows: Optional[int] = None,
+    print_segments: bool = True,
 ):
     traj = load_flight_trajectory(dataset_root, flight_id)
-    labels, segments, df_proc = identify_phases(traj, gap_seconds=gap_seconds)
+    labels, segments, df_proc = identify_phases(
+        traj,
+        gap_seconds=gap_seconds,
+        min_duration_s=min_duration_s,
+        min_rows=min_rows,
+    )
 
     traj_out = df_proc.copy()
     traj_out["phase"] = labels.values
@@ -323,38 +426,75 @@ def run_for_flight(
             gap_seconds=gap_seconds,
         )
 
+    if print_segments:
+        cols = ["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"]
+        try:
+            print(segments[cols].to_string(index=True))
+        except Exception:
+            print(segments.to_string(index=True))
+
     return traj_out, segments
 
-root = "C:/Users/nitya/Box/PRC-data-2025"
-out_root = "Results"
-gap_s = 600
+def label_phases_df(
+    traj: pd.DataFrame,
+    gap_seconds: int = 600,
+    min_duration_s: Optional[float] = None,
+    min_rows: Optional[int] = None,
+) -> pd.DataFrame:
+    """Convenience: return a processed trajectory with a 'phase' column.
 
-out_fig = os.path.join(out_root, "figures")
-out_phase = os.path.join(out_root, "phases_train")
-os.makedirs(out_fig, exist_ok=True)
-os.makedirs(out_phase, exist_ok=True)
+    Uses identify_phases(), keeps the processed columns produced by
+    preprocess_trajectory(), and appends a 'phase' label per point.
+    """
+    labels, segments, df_proc = identify_phases(
+        traj,
+        gap_seconds=gap_seconds,
+        min_duration_s=min_duration_s,
+        min_rows=min_rows,
+    )
+    df_proc = df_proc.copy()
+    df_proc["phase"] = labels.values
+    return df_proc
 
-fl_path = os.path.join(root, "flightlist_train.parquet")
-fl = pd.read_parquet(fl_path)
-ids = fl["flight_id"].dropna().astype(str).unique().tolist()
-if len(ids) == 0:
-    raise RuntimeError("No flight_id entries found in flightlist_train.parquet")
-k = min(5, len(ids))
-sample_ids = random.sample(ids, k)
-print(f"Selected {k} flights: {sample_ids}")
 
-for fid in sample_ids:
-    try:
-        traj, segs = run_for_flight(
-            root,
-            fid,
-            save_traj_with_phase=True,
-            out_dir=out_phase,
-            plot=True,
-            plot_out_dir=out_fig,
-            plot_show=False,
-            gap_seconds=gap_s,
-        )
-        print(f"- Completed {fid}: {len(segs)} segments; plot saved to {os.path.join(out_fig, f'phase_plot_{fid}.png')}")
-    except Exception as e:
-        print(f"- Skipped {fid} due to error: {e}")
+def main():
+    root = "C:/Users/nitya/Box/PRC-data-2025"
+    out_root = "Results"
+    gap_s = 600
+
+    out_fig = os.path.join(out_root, "figures")
+    out_phase = os.path.join(out_root, "phases_train")
+    os.makedirs(out_fig, exist_ok=True)
+    os.makedirs(out_phase, exist_ok=True)
+
+    fl_path = os.path.join(root, "flightlist_train.parquet")
+    fl = pd.read_parquet(fl_path)
+    ids = fl["flight_id"].dropna().astype(str).unique().tolist()
+    if len(ids) == 0:
+        raise RuntimeError("No flight_id entries found in flightlist_train.parquet")
+    k = min(5, len(ids))
+    random.seed(42)
+    # sample_ids = random.sample(ids, k)
+    sample_ids=["prc781533138",]
+    print(f"Selected {k} flights: {sample_ids}")
+
+    for fid in sample_ids:
+        try:
+            traj, segs = run_for_flight(
+                root,
+                fid,
+                save_traj_with_phase=True,
+                out_dir=out_phase,
+                plot=True,
+                plot_out_dir=out_fig,
+                plot_show=False,
+                gap_seconds=gap_s,
+                min_rows=5
+            )
+            print(f"- Completed {fid}: {len(segs)} segments; plot saved to {os.path.join(out_fig, f'phase_plot_{fid}.png')}")
+        except Exception as e:
+            print(f"- Skipped {fid} due to error: {e}")
+
+
+if __name__ == "__main__":
+    main()
