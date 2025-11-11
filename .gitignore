@@ -179,3 +179,5 @@ data-prc2025/
 .vscode/
 .python-version
 *.parquet
+results/
+analysis/train_interval.csv
