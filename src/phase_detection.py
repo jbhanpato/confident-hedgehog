@@ -11,6 +11,8 @@ import matplotlib
 # matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
 
+from pathlib import Path
+
 """
 - Identifies three phases based on smoothed vertical rate (ft/min).
 
@@ -42,8 +44,9 @@ def rolling_median(x: pd.Series, win: int) -> pd.Series:
 
 
 def load_flight_trajectory(dataset_root: str, flight_id: str) -> pd.DataFrame:
-    p = f"{dataset_root}/flights_train/{flight_id}.parquet"
-    return pd.read_parquet(p)
+    p = Path(f"{dataset_root}")
+    file = list(p.glob(f"{flight_id}*.parquet"))[0]
+    return pd.read_parquet(file)
 
 
 def rate_of_climb(df: pd.DataFrame) -> pd.Series:
@@ -399,6 +402,7 @@ def run_for_flight(
     print_segments: bool = True,
 ):
     traj = load_flight_trajectory(dataset_root, flight_id)
+    
     labels, segments, df_proc = identify_phases(
         traj,
         gap_seconds=gap_seconds,

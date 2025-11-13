@@ -46,7 +46,12 @@ class FlightsData:
         Lazy expression for per-column null ratios, cached to a DataFrame upon first collection.
     """
 
-    def __init__(self, path: str | Path, suffix: str = "_train") -> None:
+    def __init__(
+            self, 
+            path: str | Path, 
+            schema: pl.Schema,
+            suffix: str = "_train",
+        ) -> None:
         """
         Initialize the FlightsData and set up lazy computations.
 
@@ -56,7 +61,12 @@ class FlightsData:
         self.path = Path(path) if isinstance(path, str) else path
 
         # Lazily scan the parquet dataset. This avoids loading data immediately.
-        self.data = pl.scan_parquet(self.path)
+        self.data = pl.scan_parquet(
+            self.path, 
+            schema=schema,
+            missing_columns='insert',
+            extra_columns='ignore'
+        )
         self.suffix = suffix
 
         # Total number of rows (lazy). Will be materialized on first access.
@@ -104,7 +114,7 @@ class FlightsData:
             filtered_lf.collect_schema().names()
         )  # Return the names of the kept columns.
 
-    def get_na_count_by_flt(self, collect=False) -> pl.DataFrame:
+    def get_na_count_by_flt(self, collect=False) -> pl.DataFrame | pl.LazyFrame:
         """
         Compute per-flight missing-value ratios for all columns.
 
@@ -316,14 +326,18 @@ class FlightsData:
 
 
 if __name__ == "__main__":
-    print("Running parse...")
+    import utils
+    print("Running flights.py")
 
     # %% data path
     # Path to the dataset.
     path_to_train = Path(r"data/flights_train")
 
     # Instantiate the parser with a suffix used in output filenames.
-    flights_train = FlightsData(path=path_to_train, suffix="_train")
+    # Load schema
+    schema_flights_yaml = utils.load_config("schema/schema_flights.yaml")
+    schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
+    flights_train = FlightsData(path=path_to_train, schema=schema_flights, suffix="_train")
 
     # %% collect and print
     # print(f"Total number of rows: {flights_train.nrows}")

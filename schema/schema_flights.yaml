@@ -1,0 +1,17 @@
+timestamp: Datetime(time_unit='ns', time_zone=None)
+flight_id: String
+typecode: String
+latitude: Float64
+longitude: Float64
+altitude: Float64
+groundspeed: Float64
+track: Float64
+vertical_rate: Float64
+mach: Float64
+TAS: Float64
+CAS: Float64
+source: String
+u_component_of_wind: Float64
+v_component_of_wind: Float64
+temperature: Float64
+specific_humidity: Float64
