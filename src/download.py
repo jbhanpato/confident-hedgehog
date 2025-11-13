@@ -1,5 +1,4 @@
 from minio_util import MinioClient
-import os
 
 # Initialize Minio client
 client = MinioClient()

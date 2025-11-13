@@ -114,7 +114,7 @@ class MinioClient:
             objects = self.list_files(bucket_name, prefix)
 
             for obj in tqdm(objects):
-                print(f"Downwloading {obj} to {local_dir}") if self.verbose else None
+                # print(f"Downwloading {obj} to {local_dir}") if self.verbose else None
 
                 local_path = os.path.join(local_dir, obj)
 

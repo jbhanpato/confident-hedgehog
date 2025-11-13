@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import random
 import matplotlib
-matplotlib.use("Agg", force=True)
+# matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
 
 """
@@ -381,7 +381,8 @@ def plot_phases(
         os.makedirs(os.path.dirname(out_path_abs), exist_ok=True)
         fig.savefig(out_path_abs, dpi=150, bbox_inches="tight")
         print(f"Saved plot to: {out_path_abs}")
-    plt.close(fig)
+
+    # plt.close(fig)
 
 
 def run_for_flight(
@@ -429,7 +430,8 @@ def run_for_flight(
     if print_segments:
         cols = ["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"]
         try:
-            print(segments[cols].to_string(index=True))
+            # print(segments[cols].to_string(index=True))
+            print(segments[cols].to_markdown())
         except Exception:
             print(segments.to_string(index=True))
 
