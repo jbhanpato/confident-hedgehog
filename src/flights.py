@@ -11,6 +11,7 @@ This module defines a FlightsData class that:
 
 # %% imports
 import polars as pl
+import pandas as pd
 from pathlib import Path
 
 # type hints
@@ -322,7 +323,28 @@ class FlightsData:
         return len(self.get_flt_nrows())
 
     def __getitem__(self, flight_id: str) -> pl.DataFrame:
-        return self.data.filter(pl.col("flight_id") == flight_id).collect()
+        # polars implementation, querying lazyframe of entire folder
+        # return self.data.filter(pl.col("flight_id") == flight_id).collect()
+        
+        # polars implementation, directly loading a single file
+        folder = self.path
+        
+        # Use glob pattern to match files starting with flight_id and ending with .parquet
+        pattern = f"{flight_id}_*.parquet"
+        
+        matched_files = list(folder.glob(pattern))
+        
+        if not matched_files:
+            # also try exact match without suffix in case it's stored like flight_id.parquet
+            matched_files = list(folder.glob(f"{flight_id}.parquet"))
+            
+        if not matched_files:
+            raise KeyError(f"No parquet file found for flight_id: {flight_id}")
+        
+        # Assuming only one file per flight_id
+        filepath = matched_files[0]
+        
+        return pl.read_parquet(filepath)
 
 
 if __name__ == "__main__":
