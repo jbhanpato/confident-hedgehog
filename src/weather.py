@@ -54,9 +54,11 @@ if __name__ == "__main__":
     files_to_interp = [
         f for f in files if f.stem not in [x.split("_")[0] for x in existing_files]
     ]
-    print(
-        f"Number of files to pull weather data = {len(files_to_interp)}"
-    ) if DEBUG else None
+    (
+        print(f"Number of files to pull weather data = {len(files_to_interp)}")
+        if DEBUG
+        else None
+    )
 
     for f in tqdm(files_to_interp):
         #   print(f)

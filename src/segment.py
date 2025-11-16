@@ -26,6 +26,7 @@ def rolling_median(x: pd.Series, win: int) -> pd.Series:
         return x
     return x.rolling(w, center=True, min_periods=max(1, w // 2)).median()
 
+
 def continuous_time_ranges(
     ts: pd.Series,
     valid_mask: pd.Series,
@@ -57,7 +58,11 @@ def continuous_time_ranges(
             prev_i = i
             continue
 
-        dt = (ts.iloc[i] - ts.iloc[prev_i]).total_seconds() if prev_i is not None else 0.0
+        dt = (
+            (ts.iloc[i] - ts.iloc[prev_i]).total_seconds()
+            if prev_i is not None
+            else 0.0
+        )
         if dt > gap_seconds:
             if prev_i >= cur_start:
                 yield (cur_start, prev_i)
@@ -67,12 +72,13 @@ def continuous_time_ranges(
     if cur_start is not None and prev_i is not None and prev_i >= cur_start:
         yield (cur_start, prev_i)
 
+
 def rate_of_climb(df: pd.DataFrame) -> pd.Series:
     """Vertical rate in ft/min, else derive from altitude/time."""
 
     if "vertical_rate" in df.columns and df["vertical_rate"].notna().any():
         vr = df["vertical_rate"].astype(float).copy()
-        
+
         if vr.isna().any():
             alt = df["altitude"].astype(float)
             ts = df["timestamp"].astype("int64") / 1e9
@@ -93,6 +99,7 @@ def rate_of_climb(df: pd.DataFrame) -> pd.Series:
     if len(vr) > 1:
         vr.iloc[0] = vr.iloc[1]
     return vr
+
 
 def preprocess_trajectory(
     df: pd.DataFrame,
@@ -115,7 +122,11 @@ def preprocess_trajectory(
     df = df[keep_cols].copy()
     df["timestamp"] = datetime_utc(df["timestamp"])
     # sort by time and keep one row per timestamp across all sources (collapse duplicates)
-    df = df.sort_values(["timestamp", "source"]) if "source" in df.columns else df.sort_values("timestamp")
+    df = (
+        df.sort_values(["timestamp", "source"])
+        if "source" in df.columns
+        else df.sort_values("timestamp")
+    )
     # collapse identical timestamps by aggregating median for numeric columns
     if df["timestamp"].duplicated().any():
         agg = {}
@@ -132,6 +143,7 @@ def preprocess_trajectory(
     df["alt_smooth"] = rolling_median(df["altitude"], config.smooth_window_small)
     df["roc_fpm"] = rolling_median(df["roc_fpm_raw"], config.smooth_window_small)
     return df
+
 
 def identify_phases(
     traj: pd.DataFrame,
@@ -179,17 +191,28 @@ def identify_phases(
             if p != cur_phase:
                 t0 = df["timestamp"].iloc[cur_start]
                 t1 = df["timestamp"].iloc[i - 1]
-                seg_rows.append([cur_phase, cur_start, i - 1, t0, t1, (t1 - t0).total_seconds()])
+                seg_rows.append(
+                    [cur_phase, cur_start, i - 1, t0, t1, (t1 - t0).total_seconds()]
+                )
                 cur_phase = p
                 cur_start = i
         if cur_phase is not None:
             t0 = df["timestamp"].iloc[cur_start]
             t1 = df["timestamp"].iloc[e]
-            seg_rows.append([cur_phase, cur_start, e, t0, t1, (t1 - t0).total_seconds()])
+            seg_rows.append(
+                [cur_phase, cur_start, e, t0, t1, (t1 - t0).total_seconds()]
+            )
 
     segs = pd.DataFrame(
         seg_rows,
-        columns=["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"],
+        columns=[
+            "phase",
+            "start_idx",
+            "end_idx",
+            "start_time",
+            "end_time",
+            "duration_s",
+        ],
     ).reset_index(drop=True)
 
     # Enforce minimum segment duration/rows by merging short segments into neighbors
@@ -207,14 +230,26 @@ def identify_phases(
                 if p != cur_p:
                     t0 = df["timestamp"].iloc[cur_start]
                     t1 = df["timestamp"].iloc[i - 1]
-                    rows.append([cur_p, cur_start, i - 1, t0, t1, (t1 - t0).total_seconds()])
+                    rows.append(
+                        [cur_p, cur_start, i - 1, t0, t1, (t1 - t0).total_seconds()]
+                    )
                     cur_p = p
                     cur_start = i
             if cur_p is not None:
                 t0 = df["timestamp"].iloc[cur_start]
                 t1 = df["timestamp"].iloc[e]
                 rows.append([cur_p, cur_start, e, t0, t1, (t1 - t0).total_seconds()])
-        return pd.DataFrame(rows, columns=["phase", "start_idx", "end_idx", "start_time", "end_time", "duration_s"]).reset_index(drop=True)
+        return pd.DataFrame(
+            rows,
+            columns=[
+                "phase",
+                "start_idx",
+                "end_idx",
+                "start_time",
+                "end_time",
+                "duration_s",
+            ],
+        ).reset_index(drop=True)
 
     if (min_duration_s is not None) or (min_rows is not None):
         labels_filtered = labels.copy()
@@ -232,17 +267,33 @@ def identify_phases(
                 seg = segs_cur.iloc[i]
                 length_rows = int(seg["end_idx"]) - int(seg["start_idx"]) + 1
                 dur = float(seg["duration_s"]) if pd.notna(seg["duration_s"]) else 0.0
-                short = (length_rows < min_rows_eff) or (dur < min_dur_eff) or (dur <= 0.0)
+                short = (
+                    (length_rows < min_rows_eff) or (dur < min_dur_eff) or (dur <= 0.0)
+                )
                 if not short:
                     continue
                 prev_phase = segs_cur.iloc[i - 1]["phase"] if i - 1 >= 0 else None
-                next_phase = segs_cur.iloc[i + 1]["phase"] if i + 1 < len(segs_cur) else None
-                prev_dur = float(segs_cur.iloc[i - 1]["duration_s"]) if i - 1 >= 0 else -1.0
-                next_dur = float(segs_cur.iloc[i + 1]["duration_s"]) if i + 1 < len(segs_cur) else -1.0
-                if prev_phase is not None and next_phase is not None and prev_phase == next_phase:
+                next_phase = (
+                    segs_cur.iloc[i + 1]["phase"] if i + 1 < len(segs_cur) else None
+                )
+                prev_dur = (
+                    float(segs_cur.iloc[i - 1]["duration_s"]) if i - 1 >= 0 else -1.0
+                )
+                next_dur = (
+                    float(segs_cur.iloc[i + 1]["duration_s"])
+                    if i + 1 < len(segs_cur)
+                    else -1.0
+                )
+                if (
+                    prev_phase is not None
+                    and next_phase is not None
+                    and prev_phase == next_phase
+                ):
                     tgt = prev_phase
                 else:
-                    if prev_phase is not None and (prev_dur >= next_dur or next_phase is None):
+                    if prev_phase is not None and (
+                        prev_dur >= next_dur or next_phase is None
+                    ):
                         tgt = prev_phase
                     elif next_phase is not None:
                         tgt = next_phase
@@ -261,13 +312,14 @@ def identify_phases(
         segs = _rebuild_segments_from_labels(labels)
         # Final safety: drop any remaining too-short segments (e.g., isolated single-row chunks)
         if len(segs) > 0:
-            lens = (segs["end_idx"].astype(int) - segs["start_idx"].astype(int) + 1)
+            lens = segs["end_idx"].astype(int) - segs["start_idx"].astype(int) + 1
             dur_ok = segs["duration_s"].astype(float) >= max(min_dur_eff, 0.0)
             rows_ok = lens >= min_rows_eff
             keep = dur_ok & rows_ok
             segs = segs.loc[keep].reset_index(drop=True)
 
     return labels, segs, df
+
 
 def plot_phases(
     df_proc: pd.DataFrame,
@@ -282,8 +334,10 @@ def plot_phases(
         "LEVEL": "#2ca02c",
         "DESCENT": "#17becf",
     }
-    
-    has_xy = {"latitude", "longitude"}.issubset(df_proc.columns) and df_proc["latitude"].notna().any()
+
+    has_xy = {"latitude", "longitude"}.issubset(df_proc.columns) and df_proc[
+        "latitude"
+    ].notna().any()
     times = df_proc["timestamp"] if "timestamp" in df_proc.columns else None
 
     if not has_xy and times is None:
@@ -298,7 +352,9 @@ def plot_phases(
     if has_xy:
         ax = axes[0]
         valid_xy = df_proc["latitude"].notna() & df_proc["longitude"].notna()
-        for s, e in continuous_time_ranges(times, valid_xy, 0, len(df_proc) - 1, gap_seconds):
+        for s, e in continuous_time_ranges(
+            times, valid_xy, 0, len(df_proc) - 1, gap_seconds
+        ):
             if e - s >= 1:
                 ax.plot(
                     df_proc["longitude"].iloc[s : e + 1],
@@ -331,15 +387,27 @@ def plot_phases(
     ax_alt = axes[-1] if has_xy else axes[0]
     if times is not None and "altitude" in df_proc.columns:
         valid_alt = df_proc["altitude"].notna()
-        for s, e in continuous_time_ranges(times, valid_alt, 0, len(df_proc) - 1, gap_seconds):
+        for s, e in continuous_time_ranges(
+            times, valid_alt, 0, len(df_proc) - 1, gap_seconds
+        ):
             if e - s >= 1:
-                ax_alt.plot(times.iloc[s : e + 1], df_proc["altitude"].iloc[s : e + 1], color="#dddddd", lw=1)
+                ax_alt.plot(
+                    times.iloc[s : e + 1],
+                    df_proc["altitude"].iloc[s : e + 1],
+                    color="#dddddd",
+                    lw=1,
+                )
         for _, seg in segments.iterrows():
             s, e, ph = int(seg["start_idx"]), int(seg["end_idx"]), seg["phase"]
             col = PHASE_COLORS.get(ph, "#555555")
             for ss, ee in continuous_time_ranges(times, valid_alt, s, e, gap_seconds):
                 if ee - ss >= 1:
-                    ax_alt.plot(times.iloc[ss : ee + 1], df_proc["altitude"].iloc[ss : ee + 1], color=col, lw=2.0)
+                    ax_alt.plot(
+                        times.iloc[ss : ee + 1],
+                        df_proc["altitude"].iloc[ss : ee + 1],
+                        color=col,
+                        lw=2.0,
+                    )
         ax_alt.set_xlabel("Time (UTC)")
         ax_alt.set_ylabel("Altitude [ft]")
         ax_alt.set_title("Altitude Profile by Phase")
@@ -347,7 +415,11 @@ def plot_phases(
     uniq_ph = list(segments["phase"].unique())
     if len(uniq_ph) > 0:
         from matplotlib.lines import Line2D
-        handles = [Line2D([0], [0], color=PHASE_COLORS.get(ph, "#555555"), lw=3, label=ph) for ph in uniq_ph]
+
+        handles = [
+            Line2D([0], [0], color=PHASE_COLORS.get(ph, "#555555"), lw=3, label=ph)
+            for ph in uniq_ph
+        ]
         axes[-1].legend(handles=handles, loc="best", fontsize=8, ncol=2)
 
     fig.suptitle(f"Flight {flight_id} — Phases")
@@ -359,6 +431,7 @@ def plot_phases(
         print(f"Saved plot to: {out_path_abs}")
 
     # plt.close(fig)
+
 
 def run_for_flight(
     traj: pd.DataFrame,

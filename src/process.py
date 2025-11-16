@@ -28,7 +28,7 @@ class ProcessFlights:
         lat_col: Column name for latitude values in decimal degrees.
         lon_col: Column name for longitude values in decimal degrees.
         geod: Geodesic parameter for computing geodesic distances between two points.
-        
+
         track_length_df: dataframe of flight_id with track_nm column.
         meta_df: dataframe of flightlist_data with airport coordiates and gcd_nm columns added.
     """
@@ -41,12 +41,12 @@ class ProcessFlights:
     lat_col: str = "latitude"
     lon_col: str = "longitude"
     lon_col: str = "longitude"
-    
+
     TAS_computed = False
     track_length_df = None
     meta_df = None
     esad_df = None
-    
+
     @utils.timeit(label="GCD compute", unit="ms")
     def get_flight_meta(self) -> pl.DataFrame:
         if self.meta_df is not None:
@@ -55,7 +55,7 @@ class ProcessFlights:
             self.meta_df = self._join_apt_meta()
             self.meta_df = self._add_distance_nm_batch(self.meta_df)
             return self.meta_df
-        
+
     def get_flight_track_length(self) -> pl.DataFrame:
         """
         Get dataframe of track length by flight, as computed using geodesic distance
@@ -69,19 +69,17 @@ class ProcessFlights:
             return self.track_length_df
         else:
             return self._calc_flight_track_length()
-        
+
     def get_flight_esad(self) -> pl.DataFrame:
         if self.esad_df is not None:
             return self.esad_df
         else:
             if not self.TAS_computed:
                 self.compute_TAS()
-                
+
             return self._esad_per_flight()
-    
-    def _join_apt_meta(
-        self
-    ):
+
+    def _join_apt_meta(self):
         with pl.SQLContext(
             flight_meta=self.metadata.flightlist_data, apt_meta=self.metadata.apt_data
         ) as ctx:
@@ -99,13 +97,11 @@ class ProcessFlights:
             """
 
             meta_df = ctx.execute(sql)
-            
+
         return meta_df.collect()
 
     def _add_distance_nm_batch(
-        self,
-        batch: pl.DataFrame, 
-        out_col: str = "gcd_nm"
+        self, batch: pl.DataFrame, out_col: str = "gcd_nm"
     ) -> pl.DataFrame:
         lons1 = batch["dep_lon"].to_numpy()
         lats1 = batch["dep_lat"].to_numpy()
@@ -158,7 +154,7 @@ class ProcessFlights:
         self.track_length_df = grouped.select(self.flight_col, len_expr).collect()
 
         return self.track_length_df
-    
+
     @utils.timeit(label="TAS compute", unit="ms")
     def compute_TAS(self) -> pl.DataFrame:
         """Computes the wind triangle for each timestamp.
@@ -171,27 +167,35 @@ class ProcessFlights:
 
         """
         lf = self.flights.data
-        
-        required = {"groundspeed", "track", "u_component_of_wind", "v_component_of_wind"}
+
+        required = {
+            "groundspeed",
+            "track",
+            "u_component_of_wind",
+            "v_component_of_wind",
+        }
         missing = required - set(self.flights.data.collect_schema().names())
         if missing:
-            raise RuntimeError(
-                f"Missing columns: {sorted(missing)}."
-            )
+            raise RuntimeError(f"Missing columns: {sorted(missing)}.")
 
-        
         # TODO: Decide on null-filling, especially for groundspeed
         #       The additional TAS from filling null values can change ESAD
         # TODO: Move fill_null to flights.py FlightsData
-        # Backward-fill per flight_id, ordered by timestamp 
+        # Backward-fill per flight_id, ordered by timestamp
         cols_bfill = ["groundspeed", "track", "wind_u", "wind_v"]
         lf = (
             lf
             # .sort(["flight_id", "timestamp"])
-            .with_columns([
-                pl.col(c).sort_by("timestamp").backward_fill().over("flight_id").alias(c)
-                for c in cols_bfill
-            ])
+            .with_columns(
+                [
+                    pl.col(c)
+                    .sort_by("timestamp")
+                    .backward_fill()
+                    .over("flight_id")
+                    .alias(c)
+                    for c in cols_bfill
+                ]
+            )
         )
 
         track_rad = pl.col("track") * (np.pi / 180.0)
@@ -210,12 +214,12 @@ class ProcessFlights:
             )
             .drop(["tas_x", "tas_y", "heading_rad"])
         )
-        
+
         self.TAS_computed = True
-        
+
         self.flights.data = lf
-        return self.flights.data 
-    
+        return self.flights.data
+
     @utils.timeit(label="ESAD compute", unit="ms")
     def _esad_per_flight(self) -> pl.DataFrame:
         lf = self.flights.data
@@ -229,10 +233,9 @@ class ProcessFlights:
         ).sum()
 
         out = (
-            lf
-            .select("flight_id", "timestamp", "TAS")
+            lf.select("flight_id", "timestamp", "TAS")
             .filter(pl.col("timestamp").is_not_null() & pl.col("TAS").is_finite())
-            # .sort(["flight_id", "timestamp"])  
+            # .sort(["flight_id", "timestamp"])
             .group_by("flight_id")
             .agg(esad=esad_expr)
             .collect()
@@ -240,6 +243,7 @@ class ProcessFlights:
 
         self.esad_df = out
         return out
+
     # def _esad_per_flight(self) -> pl.DataFrame:
     #     # .over(flight_id) implementation
     #     lf = self.flights.data
@@ -272,6 +276,7 @@ class ProcessFlights:
     #     self.esad_df = out
     #     return out
 
+
 @utils.timeit(label="Interval agg", unit="ms")
 def agg_interval():
     agg_exprs = [
@@ -290,20 +295,26 @@ def agg_interval():
         pl.col("wind_v"),
         pl.col("temperature"),
         pl.col("specific_humidity"),
-        pl.col("fuel_kg").first()
+        pl.col("fuel_kg").first(),
     ]
 
     result = (
-        flights_train.data
-        .join(meta_train.fuel_data.lazy(), on="flight_id", how="inner")
-        .filter(pl.col("timestamp").is_between(pl.col("start"), pl.col("end"), closed="both"))
+        flights_train.data.join(
+            meta_train.fuel_data.lazy(), on="flight_id", how="inner"
+        )
+        .filter(
+            pl.col("timestamp").is_between(
+                pl.col("start"), pl.col("end"), closed="both"
+            )
+        )
         .group_by(["flight_id", "start", "end"])
         .agg(agg_exprs)
         .sort(["flight_id", "start", "end"])
-        .collect(engine="streaming") 
+        .collect(engine="streaming")
     )
-    
+
     return result
+
 
 if __name__ == "__main__":
     # Load schema
@@ -311,26 +322,25 @@ if __name__ == "__main__":
     schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
 
     flights_train = FlightsData(
-        path="data/flights_train_weather", 
-        schema=schema_flights
+        path="data/flights_train_weather", schema=schema_flights
     )
     meta_train = MetaData(path="data")
     # meta_train.load() # loaded by default
-    
+
     geod = Geod(ellps="WGS84")
-    process_train = ProcessFlights(flights=flights_train, 
-                                   metadata=meta_train,
-                                   geod=geod)
+    process_train = ProcessFlights(
+        flights=flights_train, metadata=meta_train, geod=geod
+    )
 
     # # Enrich flight metadata with airport info and flight gcd
     # process_train.get_flight_meta()
-    
+
     # # Calculate track length for each flight
     # process_train.get_flight_track_length()
-    
+
     # # Calculate Equivalent Still Air Distance for each flight
     # process_train.get_flight_esad()
-    
+
     # gcd_nm = process_train.meta_df.select(
     #     pl.col([
     #         "flight_id",
@@ -340,16 +350,14 @@ if __name__ == "__main__":
     # )
     # track_nm = process_train.track_length_df
     # esad_nm = process_train.esad_df
-    
+
     # # Merge and print
     # print(
     #     gcd_nm.join(track_nm, on="flight_id", how="left")
     #     .join(esad_nm, on="flight_id", how="left")
     # )
-    
-    
+
     # %% create per interval sample
     result = agg_interval()
 
     print(result)
-    

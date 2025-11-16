@@ -20,8 +20,8 @@ class MetaData:
         self.flightlist = self.path / Path(flightlist + suffix + filetype)
 
         self.loaded = False
-        
-        self.load() # load automatically
+
+        self.load()  # load automatically
 
     def load(self) -> None:
         self.apt_data = pl.read_parquet(self.apt)

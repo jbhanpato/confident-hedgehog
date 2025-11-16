@@ -48,11 +48,11 @@ class FlightsData:
     """
 
     def __init__(
-            self, 
-            path: str | Path, 
-            schema: pl.Schema,
-            suffix: str = "_train",
-        ) -> None:
+        self,
+        path: str | Path,
+        schema: pl.Schema,
+        suffix: str = "_train",
+    ) -> None:
         """
         Initialize the FlightsData and set up lazy computations.
 
@@ -63,16 +63,10 @@ class FlightsData:
 
         # Lazily scan the parquet dataset. This avoids loading data immediately.
         self.data = pl.scan_parquet(
-            self.path, 
-            schema=schema,
-            missing_columns='insert',
-            extra_columns='ignore'
+            self.path, schema=schema, missing_columns='insert', extra_columns='ignore'
         )
         self.data = self.data.rename(
-            {
-                "u_component_of_wind":"wind_u", 
-                "v_component_of_wind":"wind_v"
-            }
+            {"u_component_of_wind": "wind_u", "v_component_of_wind": "wind_v"}
         )
         self.suffix = suffix
 
@@ -331,30 +325,31 @@ class FlightsData:
     def __getitem__(self, flight_id: str) -> pl.DataFrame:
         # polars implementation, querying lazyframe of entire folder
         # return self.data.filter(pl.col("flight_id") == flight_id).collect()
-        
+
         # polars implementation, directly loading a single file
         folder = self.path
-        
+
         # Use glob pattern to match files starting with flight_id and ending with .parquet
         pattern = f"{flight_id}_*.parquet"
-        
+
         matched_files = list(folder.glob(pattern))
-        
+
         if not matched_files:
             # also try exact match without suffix in case it's stored like flight_id.parquet
             matched_files = list(folder.glob(f"{flight_id}.parquet"))
-            
+
         if not matched_files:
             raise KeyError(f"No parquet file found for flight_id: {flight_id}")
-        
+
         # Assuming only one file per flight_id
         filepath = matched_files[0]
-        
+
         return pl.read_parquet(filepath)
 
 
 if __name__ == "__main__":
     import utils
+
     print("Running flights.py")
 
     # %% data path
@@ -365,7 +360,9 @@ if __name__ == "__main__":
     # Load schema
     schema_flights_yaml = utils.load_config("schema/schema_flights.yaml")
     schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
-    flights_train = FlightsData(path=path_to_train, schema=schema_flights, suffix="_train")
+    flights_train = FlightsData(
+        path=path_to_train, schema=schema_flights, suffix="_train"
+    )
 
     # %% collect and print
     # print(f"Total number of rows: {flights_train.nrows}")

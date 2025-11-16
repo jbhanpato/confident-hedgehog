@@ -14,6 +14,7 @@ def load_config(path_to_config):
         configs = yaml.load(f)
     return configs
 
+
 def load_polars_schema_from_yaml(schema_data):
     polars_schema_dict = {}
     for col_name, col_type_str in schema_data.items():
@@ -23,7 +24,9 @@ def load_polars_schema_from_yaml(schema_data):
             time_unit = col_type_str.split("'")[1]
             time_zone_str = col_type_str.split("time_zone=")[-1].strip(")")
             time_zone = None if time_zone_str == 'None' else time_zone_str
-            polars_schema_dict[col_name] = pl.Datetime(time_unit=time_unit, time_zone=time_zone)  # Adjust if timezone is present
+            polars_schema_dict[col_name] = pl.Datetime(
+                time_unit=time_unit, time_zone=time_zone
+            )  # Adjust if timezone is present
         elif hasattr(pl, col_type_str):
             polars_schema_dict[col_name] = getattr(pl, col_type_str)()
         else:
@@ -31,8 +34,14 @@ def load_polars_schema_from_yaml(schema_data):
 
     return pl.Schema(polars_schema_dict)
 
-def timeit(_func: Optional[Callable] = None, *, label: Optional[str] = None,
-           logger: Optional[Any] = None, unit: str = "s"):
+
+def timeit(
+    _func: Optional[Callable] = None,
+    *,
+    label: Optional[str] = None,
+    logger: Optional[Any] = None,
+    unit: str = "s",
+):
     """
     Decorator to time function execution.
 
@@ -58,6 +67,7 @@ def timeit(_func: Optional[Callable] = None, *, label: Optional[str] = None,
         log_name = label or func.__name__
 
         if inspect.iscoroutinefunction(func):
+
             @wraps(func)
             async def async_wrapper(*args, **kwargs):
                 start = time.perf_counter()
@@ -72,6 +82,7 @@ def timeit(_func: Optional[Callable] = None, *, label: Optional[str] = None,
                         print(msg)
                     # stash last elapsed for programmatic access
                     setattr(async_wrapper, "last_elapsed", elapsed)
+
             return async_wrapper
 
         @wraps(func)
@@ -87,6 +98,7 @@ def timeit(_func: Optional[Callable] = None, *, label: Optional[str] = None,
                 else:
                     print(msg)
                 setattr(wrapper, "last_elapsed", elapsed)
+
         return wrapper
 
     return _decorate if _func is None else _decorate(_func)
