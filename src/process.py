@@ -278,16 +278,18 @@ class ProcessFlights:
 
 
 @utils.timeit(label="Interval agg", unit="ms")
-def agg_interval():
+def agg_interval(lf: pl.LazyFrame):
+    # TODO: impute
+    # TODO: Aggregate as usable features
     agg_exprs = [
         pl.len().alias("n"),
         pl.col("typecode").first(),
-        pl.col("latitude"),
-        pl.col("longitude"),
+        # pl.col("latitude"),
+        # pl.col("longitude"),
         pl.col("altitude"),
-        pl.col("groundspeed"),
-        pl.col("track"),
-        pl.col("vertical_rate"),
+        pl.col("groundspeed"),  # TODO: Must fill before computing TAS
+        pl.col("track"),    
+        pl.col("vertical_rate"),# TODO: Smooth or re-calculate from altitude
         pl.col("mach"),
         pl.col("TAS"),
         pl.col("CAS"),
@@ -299,7 +301,7 @@ def agg_interval():
     ]
 
     result = (
-        flights_train.data.join(
+        lf.join(
             meta_train.fuel_data.lazy(), on="flight_id", how="inner"
         )
         .filter(
@@ -341,23 +343,32 @@ if __name__ == "__main__":
     # # Calculate Equivalent Still Air Distance for each flight
     # process_train.get_flight_esad()
 
-    # gcd_nm = process_train.meta_df.select(
-    #     pl.col([
-    #         "flight_id",
-    #         "aircraft_type",
-    #         "gcd_nm"
-    #     ])
-    # )
-    # track_nm = process_train.track_length_df
-    # esad_nm = process_train.esad_df
+    gcd_nm = (
+        process_train.meta_df
+        # .select(
+        #     pl.col(
+        #         [
+        #             "flight_id",
+        #             "aircraft_type",
+        #             "gcd_nm"
+        #         ]
+        #     )
+        # )
+    )
+    track_nm = process_train.track_length_df
+    esad_nm = process_train.esad_df
 
-    # # Merge and print
-    # print(
-    #     gcd_nm.join(track_nm, on="flight_id", how="left")
-    #     .join(esad_nm, on="flight_id", how="left")
-    # )
+    # Merge and print
+    merged_meta = (
+        gcd_nm
+        .join(track_nm, on="flight_id", how="left")
+        .join(esad_nm, on="flight_id", how="left")
+    )
+    merged_meta.write_parquet("merged_meta_train.parquet")
+    print(merged_meta)
 
     # %% create per interval sample
-    result = agg_interval()
+    result = agg_interval(flights_train.data)
+    
 
     print(result)
