@@ -63,11 +63,15 @@ class FlightsData:
 
         # Lazily scan the parquet dataset. This avoids loading data immediately.
         self.data = pl.scan_parquet(
-            self.path, schema=schema, missing_columns='insert', extra_columns='ignore'
+            self.path, 
+            schema=schema, 
+            missing_columns='insert', 
+            extra_columns='ignore'
         )
         self.data = self.data.rename(
             {"u_component_of_wind": "wind_u", "v_component_of_wind": "wind_v"}
         )
+        self.schema = schema
         self.suffix = suffix
 
         # Total number of rows (lazy). Will be materialized on first access.

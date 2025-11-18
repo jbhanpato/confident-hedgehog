@@ -35,6 +35,47 @@ def load_polars_schema_from_yaml(schema_data):
     return pl.Schema(polars_schema_dict)
 
 
+
+
+def normalize_UTC_datetime(lf, schema, cols):
+    """
+    Normalize one or more datetime columns to UTC in-place.
+
+    Args:
+        lf: Polars LazyFrame or DataFrame
+        schema: pl.Schema describing expected dtypes (used to decide conversion path)
+        cols: str or list[str] of column names to normalize
+    Returns:
+        lf with the given columns converted to timezone-aware UTC Datetime and
+        rows containing nulls in any of those columns dropped.
+    """
+    # Accept a single column name or a list of names
+    col_list = [cols] if isinstance(cols, str) else list(cols)
+    if len(col_list) == 0:
+        return lf
+
+    exprs = []
+    for c in col_list:
+        ts_dtype = schema.get(c)
+        if ts_dtype == pl.Utf8:
+            ts_expr = pl.col(c).str.strptime(pl.Datetime, strict=False, time_zone="UTC")
+        elif isinstance(ts_dtype, pl.datatypes.Datetime):
+            # Attach/convert to UTC as needed
+            if ts_dtype.time_zone is None:
+                ts_expr = pl.col(c).dt.replace_time_zone("UTC")
+            else:
+                ts_expr = pl.col(c).dt.convert_time_zone("UTC")
+        else:
+            # Fallback: try cast to Datetime then attach UTC
+            ts_expr = pl.col(c).cast(pl.Datetime).dt.replace_time_zone("UTC")
+        exprs.append(ts_expr.alias(c))
+
+    lf = lf.with_columns(exprs).drop_nulls(col_list)
+    
+    return lf
+
+
+
 def timeit(
     _func: Optional[Callable] = None,
     *,

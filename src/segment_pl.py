@@ -497,19 +497,23 @@ def run_for_all_flights_lazy(
 
 
 if __name__ == "__main__":
+    suffix = "_rank"
+    
     # Load schema
     schema_flights_yaml = utils.load_config("schema/schema_flights.yaml")
     schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
 
-    flights_train = FlightsData(
-        path="data/flights_train_weather", schema=schema_flights
+    flights = FlightsData(
+        path=f"data/flights{suffix}_weather", 
+        schema=schema_flights,
+        suffix=suffix
     )
-    meta_train = MetaData(path="data")
-    # meta_train.load() # loaded by default
+    meta = MetaData(path="data", suffix=suffix)
+    # meta.load() # loaded by default
 
-    min_dur = 5
+    min_dur = 60
     points_lf, segs_df = run_for_all_flights_lazy(
-        flights_train.data, min_duration_s=min_dur
+        flights.data, min_duration_s=min_dur
     )
 
-    segs_df.write_parquet(f"segs_df_train_{str(min_dur)}.parquet")
+    segs_df.write_parquet(f"segs_df{suffix}_{str(min_dur)}.parquet")
