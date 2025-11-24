@@ -84,7 +84,7 @@ class ProcessFlights:
         return self.flights.data
 
     @utils.timeit(label="TAS compute", unit="ms")
-    def compute_TAS(self) -> pl.LazyFrame:
+    def compute_TAS(self) -> pl.DataFrame:
         """Computes the wind triangle for each timestamp.
 
         This method requires ``groundspeed``, ``track``, ``wind_u`` and
@@ -262,7 +262,7 @@ class ProcessFlights:
         )
 
         self.esad_df = out
-        return self.esad_df
+        return self.track_length_df
 
     @utils.timeit(label="Interval agg", unit="ms")
     def agg_interval(self, segs: pl.LazyFrame | None = None):
@@ -358,31 +358,31 @@ class ProcessFlights:
         result = self._add_flight_time(result)
         result = result.drop(
             [
-                'flight_id',
-                'start',
-                'end',
-                'phase',
-                'start_time',
-                'end_time',
-                'n',
-                'typecode',
-                'altitude',
-                'groundspeed',
-                'track',
-                'vertical_rate',
-                'mach',
-                'TAS',
-                'CAS',
-                'wind_u',
-                'wind_v',
-                'temperature',
-                'specific_humidity',
-                'fuel_kg',
+                # 'flight_id',
+                # 'start',
+                # 'end',
+                # 'phase',
+                # 'start_time',
+                # 'end_time',
+                # 'n',
+                # 'typecode',
+                # 'altitude',
+                # 'groundspeed',
+                # 'track',
+                # 'vertical_rate',
+                # 'mach',
+                # 'TAS',
+                # 'CAS',
+                # 'wind_u',
+                # 'wind_v',
+                # 'temperature',
+                # 'specific_humidity',
+                # 'fuel_kg',
                 'takeoff',
                 'landed',
-                'flight_time_s',
-                'start_proportion',
-                'end_proportion'
+                # 'flight_time_s',
+                # 'start_proportion',
+                # 'end_proportion'
             ]
         )
 
@@ -438,34 +438,34 @@ class ProcessFlights:
 
 
 if __name__ == "__main__":
-    suffix = "_train"
+    suffix = "_rank"
 
     # Load schema
     schema_flights_yaml = utils.load_config("schema/schema_flights.yaml")
     schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
 
     # Load flight phase data
-    segs = pl.read_parquet(f"Results/11232025/segs_df{suffix}_60.parquet")
+    segs = pl.read_parquet(f"segs_df{suffix}_60.parquet")
 
     flights = FlightsData(
-        path=f"C:/Users/nvenkatram3/Box/PRC-data-2025/flights{suffix}_weather", schema=schema_flights, suffix=suffix
+        path=f"data/flights{suffix}_weather", schema=schema_flights, suffix=suffix
     )
-    meta = MetaData(path="C:/Users/nvenkatram3/Box/PRC-data-2025", suffix=suffix)
+    meta = MetaData(path="data", suffix=suffix)
     # meta_train.load() # loaded by default
 
     geod = Geod(ellps="WGS84")
     process = ProcessFlights(flights=flights, metadata=meta, geod=geod)
 
-    # Enrich flight metadata with airport info and flight gcd
-    process.get_flight_meta()
+    # # Enrich flight metadata with airport info and flight gcd
+    # process.get_flight_meta()
 
-    # Calculate track length for each flight
-    process.get_flight_track_length()
+    # # Calculate track length for each flight
+    # process.get_flight_track_length()
 
-    # Calculate Equivalent Still Air Distance for each flight
-    process.get_flight_esad()
+    # # Calculate Equivalent Still Air Distance for each flight
+    # process.get_flight_esad()
 
-    # gcd_nm = ( 
+    # gcd_nm = (
     #     process.meta_df
     #     # .select(
     #     #     pl.col(
@@ -477,15 +477,14 @@ if __name__ == "__main__":
     #     #     )
     #     # )
     # )
-    gcd_nm = process.meta_df
-    track_nm = process.track_length_df
-    esad_nm = process.esad_df
+    # track_nm = process.track_length_df
+    # esad_nm = process.esad_df
 
-    # Merge and print
-    merged_meta = gcd_nm.join(track_nm, on="flight_id", how="left").join(
-        esad_nm, on="flight_id", how="left"
-    )
-    merged_meta.write_parquet(f"merged_meta{suffix}.parquet")
+    # # Merge and print
+    # merged_meta = gcd_nm.join(track_nm, on="flight_id", how="left").join(
+    #     esad_nm, on="flight_id", how="left"
+    # )
+    # merged_meta.write_parquet(f"merged_meta{suffix}.parquet")
     # print(merged_meta)
 
     # %% create per interval sample
@@ -497,5 +496,3 @@ if __name__ == "__main__":
     # result.write_parquet(f"interval{suffix}_nopof.parquet")
 
     # print(result.select(pl.col("groundspeed")))
-
-# %%

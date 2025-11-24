@@ -358,7 +358,7 @@ if __name__ == "__main__":
 
     # %% data path
     # Path to the dataset.
-    path_to_train = Path(r"C:/Users/nvenkatram3/Box/PRC-data-2025/flights_train")
+    path_to_train = Path(r"data/flights_train")
 
     # Instantiate the parser with a suffix used in output filenames.
     # Load schema

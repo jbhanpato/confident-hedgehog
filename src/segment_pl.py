@@ -67,12 +67,17 @@ def preprocess_long_lazy(
     ts_dtype = schema.get("timestamp")
     if ts_dtype == pl.Utf8:
         ts_expr = pl.col("timestamp").str.strptime(
-            pl.Datetime("ns", "UTC"), strict=False
+            pl.Datetime, strict=False, time_zone="UTC"
         )
-    elif isinstance(ts_dtype, pl.DataType) and ts_dtype == pl.Datetime:
-        ts_expr = pl.col("timestamp").dt.replace_time_zone("UTC")
+    elif isinstance(ts_dtype, pl.datatypes.Datetime):
+        # Attach/convert to UTC as needed
+        if ts_dtype.time_zone is None:
+            ts_expr = pl.col("timestamp").dt.replace_time_zone("UTC")
+        else:
+            ts_expr = pl.col("timestamp").dt.convert_time_zone("UTC")
     else:
-        ts_expr = pl.col("timestamp").cast(pl.Datetime("ns", "UTC"))
+        # Fallback: try cast to Datetime then attach UTC
+        ts_expr = pl.col("timestamp").cast(pl.Datetime).dt.replace_time_zone("UTC")
 
     lf = lf.with_columns(timestamp=ts_expr.alias("timestamp")).drop_nulls(["timestamp"])
 
@@ -97,7 +102,7 @@ def preprocess_long_lazy(
     )
 
     # Compute rate of climb (ft/min). Fill nulls in vertical_rate from altitude/time.
-    epoch_ns = pl.col("timestamp").dt.epoch("ns")
+    epoch_ns = pl.col("timestamp").dt.epoch(time_unit="ns")
     dalt = pl.col("altitude").diff().over("flight_id")
     dt_ns = epoch_ns.diff().over("flight_id")
     est_roc = (
@@ -205,13 +210,13 @@ def segment_all_flights(
         )
         .with_columns(
             # IMPORTANT: detect phase changes within each chunk
-    phase_change=(
-        (
-            pl.col("phase0")
-            != pl.col("phase0").shift(1).over(["flight_id", "chunk_id"])
-        )
-        | pl.col("new_chunk")
-    ).fill_null(True),
+            phase_change=(
+                (
+                    pl.col("phase0")
+                    != pl.col("phase0").shift(1).over(["flight_id", "chunk_id"])
+                )
+                | pl.col("new_chunk")
+            ).fill_null(True),
         )
         .with_columns(
             run_id=pl.col("phase_change")
@@ -273,10 +278,7 @@ def _merge_short_segments_per_group(
 
     def is_short(s: dict) -> bool:
         rows = int(s["end_idx"]) - int(s["start_idx"]) + 1
-        try:
-            dur = float(s.get("duration_s") or 0.0)
-        except (TypeError, ValueError):
-            dur = 0.0
+        dur = float(s.get("duration_s") or 0.0)
         return rows < min_rows or dur < min_dur or dur <= 0.0
 
     max_passes = 10
@@ -297,14 +299,8 @@ def _merge_short_segments_per_group(
             ):
                 tgt = prev_seg["phase"]
             else:
-                prev_dur_val = (
-                    prev_seg.get("duration_s") if prev_seg is not None else -1.0
-                )
-                next_dur_val = (
-                    next_seg.get("duration_s") if next_seg is not None else -1.0
-                )
-                prev_dur = float(prev_dur_val or 0.0)
-                next_dur = float(next_dur_val or 0.0)
+                prev_dur = float(prev_seg.get("duration_s") if prev_seg else -1.0)
+                next_dur = float(next_seg.get("duration_s") if next_seg else -1.0)
                 if (prev_seg is not None) and (
                     prev_dur >= next_dur or next_seg is None
                 ):
@@ -324,9 +320,9 @@ def _merge_short_segments_per_group(
                 prev = new_work[-1]
                 prev["end_idx"] = s["end_idx"]
                 prev["end_time"] = s["end_time"]
-                prev_dur = float(prev.get("duration_s") or 0.0)
-                curr_dur = float(s.get("duration_s") or 0.0)
-                prev["duration_s"] = prev_dur + curr_dur
+                prev["duration_s"] = float(prev.get("duration_s") or 0.0) + float(
+                    s.get("duration_s") or 0.0
+                )
                 prev["orig_runs"].extend(s.get("orig_runs", []))
                 changed = True  # segmentation changed
         work = new_work
@@ -501,17 +497,18 @@ def run_for_all_flights_lazy(
 
 
 if __name__ == "__main__":
-    suffix = "_train"
+    suffix = "_rank"
+    
     # Load schema
     schema_flights_yaml = utils.load_config("schema/schema_flights.yaml")
     schema_flights = utils.load_polars_schema_from_yaml(schema_flights_yaml)
 
     flights = FlightsData(
-        path=f"C:/Users/nitya/Box/PRC-data-2025/flights{suffix}_weather", 
+        path=f"data/flights{suffix}_weather", 
         schema=schema_flights,
         suffix=suffix
     )
-    meta = MetaData(path="C:/Users/nitya/Box/PRC-data-2025", suffix=suffix)
+    meta = MetaData(path="data", suffix=suffix)
     # meta.load() # loaded by default
 
     min_dur = 60

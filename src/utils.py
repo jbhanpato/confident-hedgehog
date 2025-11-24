@@ -20,10 +20,13 @@ def load_polars_schema_from_yaml(schema_data):
     for col_name, col_type_str in schema_data.items():
         # Convert string representation of type to Polars DataType object
         if "Datetime(" in col_type_str:
+            # Extract time unit and timezone from the string
             time_unit = col_type_str.split("'")[1]
             time_zone_str = col_type_str.split("time_zone=")[-1].strip(")")
             time_zone = None if time_zone_str == 'None' else time_zone_str
-            polars_schema_dict[col_name] = pl.Datetime("ns", time_zone=time_zone)
+            polars_schema_dict[col_name] = pl.Datetime(
+                time_unit=time_unit, time_zone=time_zone
+            )  # Adjust if timezone is present
         elif hasattr(pl, col_type_str):
             polars_schema_dict[col_name] = getattr(pl, col_type_str)()
         else:
@@ -55,13 +58,16 @@ def normalize_UTC_datetime(lf, schema, cols):
     for c in col_list:
         ts_dtype = schema.get(c)
         if ts_dtype == pl.Utf8:
-            ts_expr = pl.col(c).str.strptime(pl.Datetime("ns", "UTC"), strict=False)
-        elif isinstance(ts_dtype, pl.DataType) and ts_dtype == pl.Datetime:
+            ts_expr = pl.col(c).str.strptime(pl.Datetime, strict=False, time_zone="UTC")
+        elif isinstance(ts_dtype, pl.datatypes.Datetime):
             # Attach/convert to UTC as needed
-            ts_expr = pl.col(c).dt.replace_time_zone("UTC")
+            if ts_dtype.time_zone is None:
+                ts_expr = pl.col(c).dt.replace_time_zone("UTC")
+            else:
+                ts_expr = pl.col(c).dt.convert_time_zone("UTC")
         else:
             # Fallback: try cast to Datetime then attach UTC
-            ts_expr = pl.col(c).cast(pl.Datetime("ns", "UTC"))
+            ts_expr = pl.col(c).cast(pl.Datetime).dt.replace_time_zone("UTC")
         exprs.append(ts_expr.alias(c))
 
     lf = lf.with_columns(exprs).drop_nulls(col_list)
