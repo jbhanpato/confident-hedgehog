@@ -154,13 +154,16 @@ class Submission:
         else:
             return version
 
-    def submit(self, filepath: str):
+    def submit(self, filepath: str, final: bool = False):
         if self.version is not None:
             submission_version = self.version + 1
         else:
             submission_version = 0
 
-        object_name = f"{self.team_name}_v{submission_version}.parquet"
+        if final:
+            object_name = f"{self.team_name}_final.parquet"
+        else:
+            object_name = f"{self.team_name}_v{submission_version}.parquet"
 
         try:
             print(f"Uploading {object_name}")
@@ -193,4 +196,5 @@ if __name__ == "__main__":
     )
 
     # Submit to bucket, incrementing version number.
-    #   submission.submit(filepath="data/fuel_rank_submission.parquet")
+    #   submission.submit(filepath="data/fuel_rank_submission.parquet", final=False)    # Submit for ranking
+    #   submission.submit(filepath="data/fuel_rank_submission.parquet", final=True)     # Submit as final version
