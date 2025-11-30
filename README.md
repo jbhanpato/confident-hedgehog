@@ -29,6 +29,11 @@ team-confident-hedgehog
 └── tests               // test files
 ```
 
+## Use of openAP
+OpenAP is a open-source aircraft performance library developed by Prof. Junzi Sun and Prof. Jacco Hoekstra at the Delft University of Technology (https://openap.dev/). For this data challenge, OpenAP was used to source aircraft performance data (such as aircraft and engine coefficients). The relevant aircraft type coefficient values were used to add information to the prediction model.
+
+Additionally, we had also planned to use OpenAP's trajectory generation capabilities to "fill" in the gaps for certain flights in the provided data.
+
 ## Authors
 
 | ID | Forename | Surname                 | Affiliation                     |
