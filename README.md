@@ -1,6 +1,6 @@
 # team-confident-hedgehog
 
-PRC Data Challenge 2025
+Overview of team confident-hedgehog project structure for PRC Data Challenge 2025
 
 ## Getting Started
 
@@ -30,7 +30,9 @@ team-confident-hedgehog
 ```
 
 ## Weather Data
-This project utilizes Fast Meteo (https://github.com/open-aviation/fastmeteo) to augment flight data with weather data. 
+This project utilizes Fast Meteo (https://github.com/open-aviation/fastmeteo) to augment flight data with weather data. See ``src/weather.py`` for implementation. In the current model, ARCO ERA5 reanalysis data is used. 
+
+Once the flight data has been augmented with weather data, various features such as True Airspeed (TAS) and Equivalent Still Air Distance (ESAD) can be derived.
 
 ## Use of OpenAP
 OpenAP is a open-source aircraft performance library developed by Prof. Junzi Sun and Prof. Jacco Hoekstra at the Delft University of Technology (https://openap.dev/). For this data challenge, OpenAP was used to source aircraft performance data (such as aircraft and engine coefficients). The relevant aircraft type coefficient values were used to add information to the prediction model.
