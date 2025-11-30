@@ -22,10 +22,11 @@ poetry install
 
 ```
 team-confident-hedgehog
-├── analysis   // output from analysis codes
-├── notebooks  // development notebooks
-├── src        // project source code root
-└── tests      // test files
+├── analysis            // output from analysis codes
+├── notebooks           // development notebooks
+├── src                 // project source code root
+├── openAP_data_traj    // Scripts to leverage openAP for model development
+└── tests               // test files
 ```
 
 ## Authors
