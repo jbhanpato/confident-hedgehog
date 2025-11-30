@@ -39,7 +39,7 @@ def save_parquet(df, filepath):
 
 
 if __name__ == "__main__":
-    local_store = "/mnt/prox-hdd/data/tmp/era5_zarr"
+    local_store = "./data/tmp/era5_zarr"
     weather = WeatherData(source="ArcoEra5", local_store=local_store)
 
     path_to_flights = Path("data/flights_train")

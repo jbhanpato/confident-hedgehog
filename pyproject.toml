@@ -6,7 +6,11 @@ build-backend = "poetry.core.masonry.api"
 name = "team-confident-hedgehog"
 version = "0.1.0"
 description = "PRC Data Challenge 2025 - team-confident-hedgehog"
-authors = ["Jirat Bhanpato <jbhanpato3@gatech.edu>"]
+authors = [
+  "Jirat Bhanpato <jbhanpato3@gatech.edu>",
+  "Nitya Maruthuvakudi Venkatram <nvenkatram3@gatech.edu>",
+  "Ameya Behere <abehere6@gatech.edu>"
+]
 license = "GPL-3.0-or-later"
 readme = "README.md"
 homepage = "https://github.gatech.edu/jbhanpato3/team-confident-hedgehog"
